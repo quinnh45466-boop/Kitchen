@@ -41,7 +41,7 @@ function take(v){
   const group=(label,opts,isOn,tap)=>opts.length&&c.append(el('div',{textContent:label}),row(...opts.map(o=>btn(o,()=>{tap(o);render()},isOn(o)))));
   group('Tap to remove',list(m.ingredients),o=>p.no.includes(o),o=>{toggle(p.no,o);delete p.sub[o]});
   group('Add',list(m.extras),o=>p.add.includes(o),o=>toggle(p.add,o));
-  list(m.ingredients).filter(i=>!p.no.includes(i)).forEach(i=>group('Swap '+i+' for',list(m.subs),o=>p.sub[i]===o,o=>p.sub[i]===o?delete p.sub[i]:p.sub[i]=o));
+  list(m.ingredients).filter(i=>!p.no.includes(i)).forEach(i=>group('Swap '+i+' for',list((m.swaps||{})[i]),o=>p.sub[i]===o,o=>p.sub[i]===o?delete p.sub[i]:p.sub[i]=o));
   const note=el('input',{placeholder:'Note for the kitchen',value:p.note,oninput:e=>p.note=e.target.value});
   c.append(note,row(btn('Add to order',()=>{cart.push({name:m.name,changes:[...p.no.map(x=>'NO '+x),...p.add.map(x=>'ADD '+x),...Object.entries(p.sub).map(([a,b])=>'SUB '+b+' for '+a),...(p.note?[p.note]:[])]});pick=null;render()},true),btn('Cancel',()=>{pick=null;render()})));v.append(c);return}
  if(!menu.length)v.append(el('p',{textContent:'The menu is empty. Add items under Edit menu.'}));
@@ -63,12 +63,15 @@ function tick(){orders.forEach(o=>{const e=document.getElementById('t'+o.id);if(
 setInterval(tick,1000);
 
 function editor(v){
- const d=edit||(edit={id:null,name:'',category:'',ingredients:'',extras:'',subs:''});
+ const d=edit||(edit={id:null,name:'',category:'',ingredients:'',extras:'',swaps:{}});
  const f=(k,label)=>el('label',{},label,el('input',{value:d[k]||'',oninput:e=>d[k]=e.target.value}));
- v.append(el('div',{className:'card'},el('h2',{textContent:d.id?'Change item':'New item'}),f('name','Item name'),f('category','Category'),f('ingredients','Comes with (commas between)'),f('extras','Can add'),f('subs','Allowed substitutes'),
-  row(btn('Save item',async()=>{if(!d.name.trim())return;const{id,...data}=d;if(await save(()=>db.collection('menu').doc(id||'m'+Date.now()).set(data))){edit=null;render()}},true),btn('Clear',()=>{edit=null;render()}))));
+ d.swaps=d.swaps||{};
+ const boxes=el('div'),fill=()=>boxes.replaceChildren(...list(d.ingredients).map(i=>el('label',{},'Swaps for '+i,el('input',{value:d.swaps[i]||'',placeholder:'Leave blank for none',oninput:e=>d.swaps[i]=e.target.value}))));
+ const comes=f('ingredients','Comes with (commas between)');comes.addEventListener('input',fill);fill();
+ v.append(el('div',{className:'card'},el('h2',{textContent:d.id?'Change item':'New item'}),f('name','Item name'),f('category','Category'),comes,boxes,f('extras','Can add'),
+  row(btn('Save item',async()=>{if(!d.name.trim())return;const{id,subs,...data}=d;data.swaps=Object.fromEntries(list(d.ingredients).filter(i=>d.swaps[i]).map(i=>[i,d.swaps[i]]));if(await save(()=>db.collection('menu').doc(id||'m'+Date.now()).set(data))){edit=null;render()}},true),btn('Clear',()=>{edit=null;render()}))));
  v.append(...menu.map(m=>row(el('b',{textContent:m.name}),btn('Change',()=>{edit={...m};render();scrollTo(0,0)}),btn('Delete',e=>{const b=e.target;if(b.dataset.sure)save(()=>db.collection('menu').doc(m.id).delete());else{b.dataset.sure=1;b.textContent='Tap again to delete'}}))));
- if(!menu.length)v.append(btn('Add 3 sample items',()=>[['Burger','Food','lettuce, tomato, onion, cheese','bacon, egg','pickles, mushrooms'],['Fries','Sides','salt','cheese sauce','seasoned salt'],['Soda','Drinks','ice','lemon','']].forEach(([name,category,ingredients,extras,subs],i)=>save(()=>db.collection('menu').doc('s'+i).set({name,category,ingredients,extras,subs})))));
+ if(!menu.length)v.append(btn('Add 3 sample items',()=>[['Burger','Food','beef patty, lettuce, cheese','bacon, egg',{'beef patty':'veggie patty'}],['Fries','Sides','salt','cheese sauce',{salt:'seasoned salt'}],['Soda','Drinks','ice','lemon',{}]].forEach(([name,category,ingredients,extras,swaps],i)=>save(()=>db.collection('menu').doc('s'+i).set({name,category,ingredients,extras,swaps})))));
 }
 addEventListener('hashchange',()=>{tab=location.hash.slice(1)||'take';render()});
 nav();
