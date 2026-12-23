@@ -43,7 +43,7 @@ function take(v){
   group('Add',list(m.extras),o=>p.add.includes(o),o=>toggle(p.add,o));
   list(m.ingredients).filter(i=>!p.no.includes(i)).forEach(i=>group('Swap '+i+' for',list((m.swaps||{})[i]),o=>p.sub[i]===o,o=>p.sub[i]===o?delete p.sub[i]:p.sub[i]=o));
   const note=el('input',{placeholder:'Note for the kitchen',value:p.note,oninput:e=>p.note=e.target.value});
-  c.append(note,row(btn('Add to order',()=>{cart.push({name:m.name,changes:[...p.no.map(x=>'NO '+x),...p.add.map(x=>'ADD '+x),...Object.entries(p.sub).map(([a,b])=>'SUB '+b+' for '+a),...(p.note?[p.note]:[])]});pick=null;render()},true),btn('Cancel',()=>{pick=null;render()})));v.append(c);return}
+  c.append(note,row(btn('Add to order',()=>{cart.push({name:m.name,changes:[...p.no.map(x=>'NO '+x),...p.add.map(x=>'ADD '+x),...Object.entries(p.sub).map(([a,b])=>'Sub '+a+' for '+b),...(p.note?[p.note]:[])]});pick=null;render()},true),btn('Cancel',()=>{pick=null;render()})));v.append(c);return}
  if(!menu.length)v.append(el('p',{textContent:'The menu is empty. Add items under Edit menu.'}));
  [...new Set(menu.map(m=>m.category||'Menu'))].forEach(cat=>v.append(el('h2',{textContent:cat}),el('div',{className:'grid'},...menu.filter(m=>(m.category||'Menu')===cat).map(m=>btn(m.name,()=>{last=null;pick={item:m,no:[],add:[],sub:{},note:''};render()})))));
  if(cart.length)v.append(el('h2',{textContent:'Current order'}),...cart.map((i,n)=>row(el('span',{textContent:i.name+(i.changes.length?' ('+i.changes.join(', ')+')':'')}),btn('Remove',()=>{cart.splice(n,1);render()}))),btn(busy?'Sending…':'Send to kitchen',send,true));
