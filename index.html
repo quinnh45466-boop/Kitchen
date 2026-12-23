@@ -36,7 +36,7 @@ function el(t,p={},...k){const e=Object.assign(document.createElement(t),p);e.ap
 const btn=(t,f,on)=>el('button',{textContent:t,onclick:f,className:on?'on':''});
 const row=(...k)=>el('div',{className:'row'},...k);
 const list=s=>(s||'').split(',').map(x=>x.trim()).filter(Boolean);
-let db,menu=[],orders=[],tab=location.hash.slice(1)||'take',cart=[],pick=null,edit=null,last=null,busy=false,ready={};
+let db,menu=[],orders=[],tab=location.hash.slice(1)||'take',cart=[],pick=null,edit=null,last=null,busy=false,ready={},lastWait='';
 const day=t=>new Date(t).toDateString();
 function fail(e){$('#msg').textContent='That didn’t save. Check the connection and your access, then try again. ('+(e.code||e.message)+')'}
 async function save(f){try{$('#msg').textContent='';await f();return true}catch(e){fail(e);return false}}
@@ -44,29 +44,31 @@ async function save(f){try{$('#msg').textContent='';await f();return true}catch(
 function nav(){$('nav').replaceChildren(...[['take','Take order'],['kitchen','Kitchen'],['menu','Edit menu']].map(([k,t])=>btn(t,()=>{tab=k;location.hash=k;render()},tab===k)))}
 function render(){nav();if(!ready.menu||!ready.orders)return;const v=$('#view');v.replaceChildren();({kitchen,menu:editor}[tab]||take)(v)}
 
+const est=items=>Math.max(0,...items.map(i=>+i.mins||0));
+const about=items=>est(items)?'About '+est(items)+' min':'';
 function toggle(a,x){const i=a.indexOf(x);i<0?a.push(x):a.splice(i,1)}
 function take(v){
- if(last)v.append(el('div',{className:'card'},el('div',{className:'mut',textContent:'Tell the customer'}),el('div',{className:'num',textContent:'Order #'+last}),btn('Next customer',()=>{last=null;render()},true)));
+ if(last)v.append(el('div',{className:'card'},el('div',{className:'mut',textContent:'Tell the customer'}),el('div',{className:'num',textContent:'Order #'+last}),el('p',{textContent:lastWait}),btn('Next customer',()=>{last=null;render()},true)));
  if(pick){const p=pick,m=p.item,c=el('div',{className:'card'},el('h2',{textContent:m.name}));
   const group=(label,opts,isOn,tap)=>opts.length&&c.append(el('div',{textContent:label}),row(...opts.map(o=>btn(o,()=>{tap(o);render()},isOn(o)))));
   group('Tap to remove',list(m.ingredients),o=>p.no.includes(o),o=>{toggle(p.no,o);delete p.sub[o]});
   group('Add',list(m.extras),o=>p.add.includes(o),o=>toggle(p.add,o));
   list(m.ingredients).filter(i=>!p.no.includes(i)).forEach(i=>group('Swap '+i+' for',list((m.swaps||{})[i]),o=>p.sub[i]===o,o=>p.sub[i]===o?delete p.sub[i]:p.sub[i]=o));
   const note=el('input',{placeholder:'Note for the kitchen',value:p.note,oninput:e=>p.note=e.target.value});
-  c.append(note,row(btn('Add to order',()=>{cart.push({name:m.name,changes:[...p.no.map(x=>'NO '+x),...p.add.map(x=>'ADD '+x),...Object.entries(p.sub).map(([a,b])=>'Sub '+a+' for '+b),...(p.note?[p.note]:[])]});pick=null;render()},true),btn('Cancel',()=>{pick=null;render()})));v.append(c);return}
+  c.append(note,row(btn('Add to order',()=>{cart.push({name:m.name,mins:+m.mins||0,changes:[...p.no.map(x=>'NO '+x),...p.add.map(x=>'ADD '+x),...Object.entries(p.sub).map(([a,b])=>'Sub '+a+' for '+b),...(p.note?[p.note]:[])]});pick=null;render()},true),btn('Cancel',()=>{pick=null;render()})));v.append(c);return}
  if(!menu.length)v.append(el('p',{textContent:'The menu is empty. Add items under Edit menu.'}));
- [...new Set(menu.map(m=>m.category||'Menu'))].forEach(cat=>v.append(el('h2',{textContent:cat}),el('div',{className:'grid'},...menu.filter(m=>(m.category||'Menu')===cat).map(m=>btn(m.name,()=>{last=null;pick={item:m,no:[],add:[],sub:{},note:''};render()})))));
- if(cart.length)v.append(el('h2',{textContent:'Current order'}),...cart.map((i,n)=>row(el('span',{textContent:i.name+(i.changes.length?' ('+i.changes.join(', ')+')':'')}),btn('Remove',()=>{cart.splice(n,1);render()}))),btn(busy?'Sending…':'Send to kitchen',send,true));
+ [...new Set(menu.map(m=>m.category||'Menu'))].forEach(cat=>v.append(el('h2',{textContent:cat}),el('div',{className:'grid'},...menu.filter(m=>(m.category||'Menu')===cat).map(m=>btn(m.name+(+m.mins?' · '+m.mins+' min':''),()=>{last=null;pick={item:m,no:[],add:[],sub:{},note:''};render()})))));
+ if(cart.length)v.append(el('h2',{textContent:'Current order'}),...cart.map((i,n)=>row(el('span',{textContent:i.name+(i.changes.length?' ('+i.changes.join(', ')+')':'')}),btn('Remove',()=>{cart.splice(n,1);render()}))),el('p',{textContent:about(cart)}),btn(busy?'Sending…':'Send to kitchen',send,true));
 }
 async function send(){if(busy)return;busy=true;render();
- const now=Date.now(),num=Math.max(0,...orders.filter(o=>day(o.at)===day(now)).map(o=>o.num))+1;
- if(await save(()=>db.collection('orders').doc('o'+now+Math.floor(Math.random()*1e4)).set({num,at:now,items:cart,status:'cooking'}))){cart=[];last=num;scrollTo(0,0)}
+ const wait=about(cart),now=Date.now(),num=Math.max(0,...orders.filter(o=>day(o.at)===day(now)).map(o=>o.num))+1;
+ if(await save(()=>db.collection('orders').doc('o'+now+Math.floor(Math.random()*1e4)).set({num,at:now,items:cart,status:'cooking'}))){cart=[];last=num;lastWait=wait;scrollTo(0,0)}
  busy=false;render()}
 
 const set=(o,status)=>save(()=>db.collection('orders').doc(o.id).update({status,done:Date.now()}));
 function kitchen(v){
  const q=s=>orders.filter(o=>o.status===s).sort((a,b)=>a.at-b.at);
- v.append(el('h2',{textContent:'Cooking ('+q('cooking').length+'). Press Spacebar to delete the oldest order.'}),...(removed?[btn('Bring back #'+removed.num,()=>{const o=removed;removed=null;set(o,'cooking')})]:[]),el('div',{className:'grid'},...q('cooking').map(o=>el('div',{className:'card'},row(el('span',{className:'num',textContent:'#'+o.num}),el('span',{className:'tm',id:'t'+o.id})),...o.items.map(i=>el('div',{},el('b',{textContent:i.name}),...i.changes.map(c=>el('div',{textContent:'• '+c})))),row(btn('Done',()=>set(o,'ready'),true),btn('Cancel order',e=>{const b=e.target;if(b.dataset.sure)set(o,'cancelled');else{b.dataset.sure=1;b.textContent='Tap again to cancel'}}))))));
+ v.append(el('h2',{textContent:'Cooking ('+q('cooking').length+'). Press Spacebar to delete the oldest order.'}),...(removed?[btn('Bring back #'+removed.num,()=>{const o=removed;removed=null;set(o,'cooking')})]:[]),el('div',{className:'grid'},...q('cooking').map(o=>el('div',{className:'card'},row(el('span',{className:'num',textContent:'#'+o.num}),el('span',{className:'tm',id:'t'+o.id})),el('div',{className:'mut',textContent:about(o.items)}),...o.items.map(i=>el('div',{},el('b',{textContent:i.name}),...i.changes.map(c=>el('div',{textContent:'• '+c})))),row(btn('Done',()=>set(o,'ready'),true),btn('Cancel order',e=>{const b=e.target;if(b.dataset.sure)set(o,'cancelled');else{b.dataset.sure=1;b.textContent='Tap again to cancel'}}))))));
  v.append(el('h2',{textContent:'Ready: call these numbers'}),el('div',{className:'grid'},...q('ready').map(o=>el('div',{className:'card'},el('div',{className:'num',textContent:'#'+o.num}),row(btn('Picked up',()=>set(o,'gone')),btn('Back to cooking',()=>set(o,'cooking')))))));
  tick()}
 let lastSpace=0,removed=null;
@@ -83,7 +85,7 @@ function editor(v){
  d.swaps=d.swaps||{};
  const boxes=el('div'),fill=()=>boxes.replaceChildren(...list(d.ingredients).map(i=>el('label',{},'Swaps for '+i,el('input',{value:d.swaps[i]||'',placeholder:'Leave blank for none',oninput:e=>d.swaps[i]=e.target.value}))));
  const comes=f('ingredients','Comes with (commas between)');comes.addEventListener('input',fill);fill();
- v.append(el('div',{className:'card'},el('h2',{textContent:d.id?'Change item':'New item'}),f('name','Item name'),f('category','Category'),comes,boxes,f('extras','Can add'),
+ v.append(el('div',{className:'card'},el('h2',{textContent:d.id?'Change item':'New item'}),f('name','Item name'),f('category','Category'),comes,boxes,f('extras','Can add'),f('mins','Estimated minutes'),
   row(btn('Save item',async()=>{if(!d.name.trim())return;const{id,subs,...data}=d;data.swaps=Object.fromEntries(list(d.ingredients).filter(i=>d.swaps[i]).map(i=>[i,d.swaps[i]]));if(await save(()=>db.collection('menu').doc(id||'m'+Date.now()).set(data))){edit=null;render()}},true),btn('Clear',()=>{edit=null;render()}))));
  v.append(...menu.map(m=>row(el('b',{textContent:m.name}),btn('Change',()=>{edit={...m};render();scrollTo(0,0)}),btn('Delete',e=>{const b=e.target;if(b.dataset.sure)save(()=>db.collection('menu').doc(m.id).delete());else{b.dataset.sure=1;b.textContent='Tap again to delete'}}))));
  if(!menu.length)v.append(btn('Add 3 sample items',()=>[['Burger','Food','beef patty, lettuce, cheese','bacon, egg',{'beef patty':'veggie patty'}],['Fries','Sides','salt','cheese sauce',{salt:'seasoned salt'}],['Soda','Drinks','ice','lemon',{}]].forEach(([name,category,ingredients,extras,swaps],i)=>save(()=>db.collection('menu').doc('s'+i).set({name,category,ingredients,extras,swaps})))));
