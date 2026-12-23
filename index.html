@@ -56,9 +56,14 @@ async function send(){if(busy)return;busy=true;render();
 const set=(o,status)=>save(()=>db.collection('orders').doc(o.id).update({status,done:Date.now()}));
 function kitchen(v){
  const q=s=>orders.filter(o=>o.status===s).sort((a,b)=>a.at-b.at);
- v.append(el('h2',{textContent:'Cooking ('+q('cooking').length+')'}),el('div',{className:'grid'},...q('cooking').map(o=>el('div',{className:'card'},row(el('span',{className:'num',textContent:'#'+o.num}),el('span',{className:'tm',id:'t'+o.id})),...o.items.map(i=>el('div',{},el('b',{textContent:i.name}),...i.changes.map(c=>el('div',{textContent:'• '+c})))),row(btn('Done',()=>set(o,'ready'),true),btn('Cancel order',e=>{const b=e.target;if(b.dataset.sure)set(o,'cancelled');else{b.dataset.sure=1;b.textContent='Tap again to cancel'}}))))));
+ v.append(el('h2',{textContent:'Cooking ('+q('cooking').length+'). Press Spacebar to finish the oldest order.'}),el('div',{className:'grid'},...q('cooking').map(o=>el('div',{className:'card'},row(el('span',{className:'num',textContent:'#'+o.num}),el('span',{className:'tm',id:'t'+o.id})),...o.items.map(i=>el('div',{},el('b',{textContent:i.name}),...i.changes.map(c=>el('div',{textContent:'• '+c})))),row(btn('Done',()=>set(o,'ready'),true),btn('Cancel order',e=>{const b=e.target;if(b.dataset.sure)set(o,'cancelled');else{b.dataset.sure=1;b.textContent='Tap again to cancel'}}))))));
  v.append(el('h2',{textContent:'Ready: call these numbers'}),el('div',{className:'grid'},...q('ready').map(o=>el('div',{className:'card'},el('div',{className:'num',textContent:'#'+o.num}),row(btn('Picked up',()=>set(o,'gone')),btn('Back to cooking',()=>set(o,'cooking')))))));
  tick()}
+let lastSpace=0;
+addEventListener('keydown',e=>{if(e.code!=='Space'||tab!=='kitchen'||!db)return;e.preventDefault();
+ if(e.repeat||Date.now()-lastSpace<1500)return;
+ const o=orders.filter(o=>o.status==='cooking').sort((a,b)=>a.at-b.at)[0];if(o){lastSpace=Date.now();set(o,'ready')}});
+addEventListener('keyup',e=>{if(e.code==='Space'&&tab==='kitchen')e.preventDefault()});
 function tick(){orders.forEach(o=>{const e=document.getElementById('t'+o.id);if(!e)return;const s=Math.max(0,Math.floor((Date.now()-o.at)/1000));e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+(s>=600?' LATE':'');e.style.background='hsl('+Math.max(0,120-s/5)+' 80% 28%)'})}
 setInterval(tick,1000);
 
